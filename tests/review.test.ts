@@ -1,0 +1,10 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { reviewText, commandDecision } from '../src/review.ts';
+test('reports line numbers and review rules', () => { const findings = reviewText('const x: any = 1;\nconsole.log(x);\n// TODO: remove'); assert.deepEqual(findings.map(f => [f.line, f.rule]), [[1, 'explicit-any'], [2, 'debug-log'], [3, 'follow-up']]); });
+test('clean snippet does not produce findings', () => assert.deepEqual(reviewText('const count: number = 1;'), []));
+test('command policy blocks representative risky operations', () => { for (const command of ['git push origin --force', 'git reset --hard HEAD', 'rm -rf dist', 'npm publish', 'sudo ls'])
+    assert.equal(commandDecision(command).allowed, false, command); assert.equal(commandDecision('npm test').allowed, true); });
+test('hook rejects a flagged command', () => { const result = spawnSync(process.execPath, ['--experimental-strip-types', 'src/hook.ts'], { input: JSON.stringify({ tool_name: 'Bash', tool_input: { command: 'git reset --hard HEAD' } }), encoding: 'utf8' }); assert.equal(result.status, 2); });
+test('MCP responds to initialization, discovery and tool calls', () => { const requests = [{ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2024-11-05' } }, { jsonrpc: '2.0', id: 2, method: 'tools/list' }, { jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'review_source', arguments: { source: 'console.log(1)' } } }]; const result = spawnSync(process.execPath, ['--experimental-strip-types', 'src/mcp.ts'], { input: requests.map(r => JSON.stringify(r)).join('\n') + '\n', encoding: 'utf8' }); assert.equal(result.status, 0, result.stderr); const replies = result.stdout.trim().split('\n').map(line => JSON.parse(line)); assert.equal(replies[0].result.serverInfo.name, 'ai-dev-workflow-kit'); assert.equal(replies[1].result.tools.length, 2); assert.equal(JSON.parse(replies[2].result.content[0].text)[0].rule, 'debug-log'); });

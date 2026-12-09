@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "local-review": {
+      "command": "node",
+      "args": [
+        "--experimental-strip-types",
+        "src/mcp.ts"
+      ]
+    }
+  }
+}
